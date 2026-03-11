@@ -8,6 +8,7 @@ import orbax.checkpoint as ocp
 
 from jasmine.models.dynamics import DynamicsMaskGIT, DynamicsCausal, DynamicsDiffusion
 from jasmine.models.lam import LatentActionModel
+from jasmine.models.dreamer_tokenizer import TokenizerDreamer
 from jasmine.models.tokenizer import TokenizerVQVAE, TokenizerMAE
 
 
@@ -564,6 +565,8 @@ class GenieDiffusion(nnx.Module):
     def __init__(
         self,
         in_dim: int,
+        image_height: int,
+        image_width: int,
         tokenizer_dim: int,
         tokenizer_ffn_dim: int,
         latent_patch_dim: int,
@@ -571,6 +574,7 @@ class GenieDiffusion(nnx.Module):
         patch_size: int,
         tokenizer_num_blocks: int,
         tokenizer_num_heads: int,
+        tokenizer_type: str,
         lam_dim: int,
         lam_ffn_dim: int,
         latent_action_dim: int,
@@ -594,6 +598,8 @@ class GenieDiffusion(nnx.Module):
     ):
         # --- Tokenizer ---
         self.in_dim = in_dim
+        self.image_height = image_height
+        self.image_width = image_width
         self.tokenizer_dim = tokenizer_dim
         self.tokenizer_ffn_dim = tokenizer_ffn_dim
         self.latent_patch_dim = latent_patch_dim
@@ -601,6 +607,7 @@ class GenieDiffusion(nnx.Module):
         self.patch_size = patch_size
         self.tokenizer_num_blocks = tokenizer_num_blocks
         self.tokenizer_num_heads = tokenizer_num_heads
+        self.tokenizer_type = tokenizer_type
         # --- LAM ---
         self.lam_dim = lam_dim
         self.lam_ffn_dim = lam_ffn_dim
@@ -622,22 +629,42 @@ class GenieDiffusion(nnx.Module):
         self.dropout = dropout
         self.diffusion_denoise_steps = diffusion_denoise_steps
         self.decode = decode
-        self.tokenizer = TokenizerMAE(
-            in_dim=self.in_dim,
-            model_dim=self.tokenizer_dim,
-            ffn_dim=self.tokenizer_ffn_dim,
-            latent_dim=self.latent_patch_dim,
-            num_latents=self.num_patch_latents,
-            patch_size=self.patch_size,
-            num_blocks=self.tokenizer_num_blocks,
-            num_heads=self.tokenizer_num_heads,
-            dropout=0.0,
-            max_mask_ratio=0.0,
-            param_dtype=self.param_dtype,
-            dtype=self.dtype,
-            use_flash_attention=self.use_flash_attention,
-            rngs=rngs,
-        )
+        if self.tokenizer_type == "mae":
+            self.tokenizer = TokenizerMAE(
+                in_dim=self.in_dim,
+                model_dim=self.tokenizer_dim,
+                ffn_dim=self.tokenizer_ffn_dim,
+                latent_dim=self.latent_patch_dim,
+                num_latents=self.num_patch_latents,
+                patch_size=self.patch_size,
+                num_blocks=self.tokenizer_num_blocks,
+                num_heads=self.tokenizer_num_heads,
+                dropout=0.0,
+                max_mask_ratio=0.0,
+                param_dtype=self.param_dtype,
+                dtype=self.dtype,
+                use_flash_attention=self.use_flash_attention,
+                rngs=rngs,
+            )
+        elif self.tokenizer_type == "dreamer":
+            self.tokenizer = TokenizerDreamer(
+                image_height=self.image_height,
+                image_width=self.image_width,
+                in_dim=self.in_dim,
+                model_dim=self.tokenizer_dim,
+                latent_dim=self.latent_patch_dim,
+                num_latents=self.num_patch_latents,
+                patch_size=self.patch_size,
+                num_blocks=self.tokenizer_num_blocks,
+                num_heads=self.tokenizer_num_heads,
+                dropout=0.0,
+                max_mask_ratio=0.0,
+                param_dtype=self.param_dtype,
+                dtype=self.dtype,
+                rngs=rngs,
+            )
+        else:
+            raise ValueError(f"Invalid tokenizer type: {self.tokenizer_type}")
         if self.use_gt_actions:
             self.action_embed = nnx.Embed(
                 self.num_actions, self.latent_action_dim, rngs=rngs
@@ -953,6 +980,23 @@ def restore_genie_components(
             param_dtype=args.param_dtype,
             dtype=args.dtype,
             use_flash_attention=args.use_flash_attention,
+            rngs=rngs_tokenizer,
+        )
+    elif tokenizer_type == "dreamer":
+        dummy_tokenizer = TokenizerDreamer(
+            image_height=args.image_height,
+            image_width=args.image_width,
+            in_dim=args.image_channels,
+            model_dim=args.tokenizer_dim,
+            latent_dim=args.latent_patch_dim,
+            num_latents=args.num_patch_latents,
+            patch_size=args.patch_size,
+            num_blocks=args.tokenizer_num_blocks,
+            num_heads=args.tokenizer_num_heads,
+            dropout=args.dropout,
+            max_mask_ratio=0.0,
+            param_dtype=args.param_dtype,
+            dtype=args.dtype,
             rngs=rngs_tokenizer,
         )
     else:

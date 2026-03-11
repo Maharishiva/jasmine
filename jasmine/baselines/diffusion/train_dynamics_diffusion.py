@@ -70,6 +70,7 @@ class Args:
     tokenizer_num_blocks: int = 4
     tokenizer_num_heads: int = 8
     tokenizer_checkpoint: str = ""
+    tokenizer_type: str = "mae"
     # LAM
     lam_dim: int = 512
     lam_ffn_dim: int = 2048
@@ -118,6 +119,8 @@ def build_model(args: Args, rng: jax.Array) -> tuple[GenieDiffusion, jax.Array]:
     genie = GenieDiffusion(
         # Tokenizer
         in_dim=args.image_channels,
+        image_height=args.image_height,
+        image_width=args.image_width,
         tokenizer_dim=args.tokenizer_dim,
         tokenizer_ffn_dim=args.tokenizer_ffn_dim,
         latent_patch_dim=args.latent_patch_dim,
@@ -125,6 +128,7 @@ def build_model(args: Args, rng: jax.Array) -> tuple[GenieDiffusion, jax.Array]:
         patch_size=args.patch_size,
         tokenizer_num_blocks=args.tokenizer_num_blocks,
         tokenizer_num_heads=args.tokenizer_num_heads,
+        tokenizer_type=args.tokenizer_type,
         # LAM
         lam_dim=args.lam_dim,
         lam_ffn_dim=args.lam_ffn_dim,
@@ -325,7 +329,7 @@ def restore_or_initialize_components(
         # Restore from pre-trained tokenizer (and LAM)
         rng, _rng = jax.random.split(rng)
         optimizer = restore_genie_components(
-            optimizer, replicated_sharding, _rng, "mae", args
+            optimizer, replicated_sharding, _rng, args.tokenizer_type, args
         )
     return step, optimizer, train_iterator, val_iterator, rng
 
